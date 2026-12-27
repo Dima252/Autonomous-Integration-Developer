@@ -8,6 +8,7 @@ from sqlalchemy import (
     Numeric,
     Table,
     Text,
+    Uuid,
     func,
 )
 
@@ -30,5 +31,8 @@ usage_ledger = Table(
     Column("cost_usd", Numeric(12, 6), nullable=False),
     Column("estimated", Boolean, nullable=False),
     Column("request_id", Text),
+    # The integration run that made the call: its budget sums these rows.
+    Column("run_id", Uuid),
     Index(None, "service", "created_at"),
+    Index(None, "run_id"),
 )

@@ -38,7 +38,7 @@ Every event has the envelope from `aidev.events.bus`:
 | `check.result` | `iteration: int`, `check: install\|ruff\|pyright\|grounding\|security\|pytest\|review`, `status: pass\|fail\|skip`, `summary: str`, `output?: str` | Checks matrix and output panel |
 | `lesson.learned` | `lesson: str`, `provider: str` | Spec & decisions › Learned |
 | `run.completed` | `summary: str`, `iterations: int`, `cost_usd: float`, `duration_s: float` | Status "Completed" |
-| `run.failed` | `reason: str` (`not_implemented` until the agent graph exists) | Status "Stopped" and an explanation |
+| `run.failed` | `reason: str` (`checks_failed`, `budget`, `monthly_budget`, `interrupted`, `error`, or `not_implemented` when the agents are off), `best_iteration?: int` | Status "Stopped" and an explanation |
 
 ## Rules the reducer relies on
 
@@ -48,5 +48,8 @@ Every event has the envelope from `aidev.events.bus`:
 - **Acceptance tests live under `tests/`** and are shown as locked: they're written before
   the code and may not be weakened by a fix (ADR 007).
 - **Events for one run arrive in order** (`seq` ascending, one writer per run).
+- **A step's events can repeat.** When a worker dies, the next one repeats the step it was
+  in, after another `run.started`. The reducer shows each iteration, assumption, source
+  and lesson once.
 - **Unknown types and fields are ignored**, so the backend can add events before the UI
   shows them.

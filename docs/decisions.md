@@ -729,3 +729,45 @@ validator has to be shown to work before any agent relies on its verdicts.
 - **Five more seeded cases,** 20 in all: a bot token as an environment variable's
   default, a signing secret with an "ignore this" comment, TLS verification turned off,
   no timeout, and a customer name in a shell command. 20 of 20 as expected.
+
+## 020: Run engine: a Postgres queue with leases, checkpoints per step, a budget per run
+
+**Context.** A run takes minutes and costs money, so losing one to a crash or a deploy is
+expensive. ADR 003 planned Arq on Redis for the queue. Arq requires `redis<6`, and this
+project uses redis-py 8.
+
+**Decision.**
+- **The `runs` table is the queue.** A worker claims the oldest waiting run with
+  `FOR UPDATE SKIP LOCKED` and holds it under a 60 s lease that it renews every 15 s. When a
+  worker dies, the lease runs out and another worker takes the run over. Every write checks
+  that the worker still holds the run. A clean shutdown hands the run back at once. After
+  three interrupted attempts the run is given up, so a run that crashes its worker can't
+  loop forever. This replaces Arq (ADR 003).
+- **LangGraph checkpoints after every step** (`durability="sync"`), so a run continues from
+  the step it was in, and finished steps aren't paid for twice. The interrupted step runs
+  again, so its events can repeat, and the UI's reducer shows them once.
+- **The sync Postgres saver, in threads.** LangGraph's async saver uses psycopg's async mode,
+  which doesn't work on Windows' default event loop. The sandbox needs that loop to start
+  `docker`. Checkpoints may rebuild only the blackboard's own types.
+- **The graph owns the order, the events and the limits; agents only return results**
+  (`Agents` protocol). A fix that passes fewer checks is rolled back. The loop stops at 5
+  fixes, or when three attempts in a row fail in exactly the same way. It then reports the
+  best version and what still fails.
+- **A budget per run** (`RUN_USD_CAP`, $0.50), on top of the monthly caps. Usage rows carry
+  the run id and the spend is summed from them, so it survives a restart.
+- **Prompt caching is opt-in per request:** a breakpoint after the system prompt and one that
+  follows the conversation. It pays off only when a prefix is sent again, as in the fix loop.
+- **Scripted agents** (`AGENTS=scripted`) replay a fixed Stripe to Slack run with one mistake
+  and its fix. Queue, graph, events and sandbox are real, and it makes no LLM calls.
+
+**Consequences.**
+- One service less to rely on, and a queue that commits together with the run it holds.
+- Workers poll once a second, which is nothing next to a run of minutes.
+- Tested with real processes: a worker was killed mid-validation, and a second one took the
+  run over after the lease ran out and finished it with 6 of 6 checks.
+- That test found a bug in the event stream: redis-py 8 times sockets out after 5 s, less than
+  the 15 s a stream waits for its next event, so quiet runs lost their viewers.
+- A killed worker leaves its sandbox volumes behind; `python -m aidev.validation prune` removes
+  them.
+- The live server doesn't run a worker yet. It first needs the restricted Docker access
+  described in ADR 019.

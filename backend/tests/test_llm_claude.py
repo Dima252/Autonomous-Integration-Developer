@@ -2,6 +2,7 @@
 (like a streamed message without `_request_id`) without network access."""
 
 import json
+from dataclasses import replace
 from typing import Any, Literal
 
 import anthropic
@@ -97,6 +98,16 @@ async def test_complete_maps_text_usage_and_request_id() -> None:
     body = rec.bodies[0]
     assert body["system"] == "sys" and body["output_config"] == {"effort": "low"}
     assert body["thinking"] == {"type": "disabled"}  # Haiku at low effort
+
+
+async def test_caching_marks_the_system_prompt_and_the_conversation() -> None:
+    rec = Recorder(httpx2.Response(200, json=_message("x"), headers=HEADERS))
+
+    await _llm(rec).complete(replace(_request(), cache=True))
+
+    ephemeral = {"type": "ephemeral"}
+    assert rec.bodies[0]["cache_control"] == ephemeral
+    assert rec.bodies[0]["system"] == [{"type": "text", "text": "sys", "cache_control": ephemeral}]
 
 
 async def test_thinking_is_never_disabled_where_the_model_rejects_it() -> None:

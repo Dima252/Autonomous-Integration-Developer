@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
+from uuid import UUID
 
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
@@ -15,6 +16,10 @@ class Role(StrEnum):
     ROUTER = "router"
     CHAT = "chat"
     DOCS_QA = "docs_qa"
+    ANALYST = "analyst"
+    RESEARCHER = "researcher"
+    CODER = "coder"
+    DIAGNOSTICIAN = "diagnostician"
 
 
 @dataclass(frozen=True)
@@ -34,6 +39,11 @@ class LLMRequest:
     # Off by default: the Phase 2 roles are short, latency-sensitive calls. Adapters
     # whose model can't turn thinking off fall back to the lowest effort instead.
     thinking: bool = False
+    # Cache the prompt: the system prompt on its own, and the conversation so far. Worth
+    # it only when a later call repeats the same prefix (the fix loop), because a cache
+    # write costs 1.25x the input rate.
+    cache: bool = False
+    run_id: UUID | None = None  # the integration run this call is billed to
 
 
 @dataclass(frozen=True)
@@ -80,4 +90,8 @@ class LLMError(RuntimeError):
 
 
 class BudgetExceededError(LLMError):
-    """A monthly spend cap is reached. Raised before the call is made."""
+    """A spend cap is reached. Raised before the call is made."""
+
+
+class RunBudgetExceededError(BudgetExceededError):
+    """One run's own budget is spent. The monthly cap may still have room."""

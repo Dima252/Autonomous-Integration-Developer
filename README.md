@@ -32,7 +32,7 @@ on this page, from the router to the docs search and the evals, is built and mea
 | Cost per reply | **$0** for small talk (~30 ms), **~$0.001** for a cited docs answer, **$0.11** per 1,000 routed messages |
 | Validator | **20 / 20** seeded cases as expected (19 bugs caught, no false alarm on the good code), **~6–9 s** per validation in a locked-down Docker sandbox with mock APIs ([ADR 019](docs/decisions.md#019-validation-sandbox-wheels-only-install-one-locked-down-container-per-check-a-seeded-bug-eval)) |
 | Spend safety | Hard monthly caps, checked before every paid call, abandoned streams included ([ADR 013](docs/decisions.md#013-spend-metering-with-hard-monthly-caps-on-anthropic-and-voyage)) |
-| Tests | Backend 152 unit + 17 integration + 25 sandbox, frontend 15 unit + Playwright end-to-end, all in CI |
+| Tests | Backend 165 unit + 20 integration + 25 sandbox, frontend 16 unit + Playwright end-to-end, all in CI |
 
 ## Inside a run
 
@@ -89,6 +89,10 @@ flowchart TD
   code and hardcoded secrets. Tests run against Prism mocks built
   from the providers' specs, and a call the spec doesn't allow fails the test. A
   seeded-bug eval proves the checks work.
+- **Crash-safe run engine.** Runs wait in a Postgres queue and are checkpointed after every
+  step. If a worker dies, another continues from the same step. Each run has its own
+  budget, and a fix that makes things worse is rolled back. It runs scripted agents
+  until the real ones land.
 - **Mission-control UI.** The live agent graph, a timeline, code with per-iteration
   diffs, checks, sources, and the spec and decisions. One reducer folds events for live
   mode and replays alike.
@@ -104,7 +108,7 @@ flowchart TD
 Design docs:
 - [System architecture](docs/architecture.md): routing, RAG, validation, streaming, models, cost
 - [Agent architecture](docs/agent-architecture.md): agents, blackboard state, the mechanisms behind them
-- [Decision log](docs/decisions.md): 19 decisions with their context and trade-offs, for example:
+- [Decision log](docs/decisions.md): 20 decisions with their context and trade-offs, for example:
   a fixed workflow with LLM decision points instead of a free-form supervisor (001),
   catalog grounding instead of vector search alone (006), and acceptance tests written
   before the code and locked (007)
@@ -116,12 +120,13 @@ Design docs:
 | Backend | Python 3.12, FastAPI, Pydantic, SQLAlchemy, Alembic, uv |
 | LLMs | Claude Haiku / Sonnet / Opus 5.5 behind a provider-agnostic layer |
 | Retrieval | Postgres + pgvector, BM25 in SQL, Voyage AI embeddings + reranker |
-| Events / queue | Redis 7 (Streams; Arq from Phase 4) |
+| Agent runs | LangGraph with Postgres checkpoints, a Postgres queue (`SKIP LOCKED`) |
+| Events | Redis 7 Streams |
 | Frontend | Next.js (static export), TypeScript, Tailwind, React Flow, Monaco, Motion |
 | Testing | pytest, ruff, pyright, Vitest, Playwright, golden-set evals |
 | CI / CD | GitHub Actions, images on GHCR, Lightsail VM over SSH |
 | Sandbox | Docker (no network, read-only, wheels-only installs), ruff, pyright, bandit, gitleaks, pytest, Prism mock servers |
-| Planned | LangGraph (Phase 4), Langfuse + OpenTelemetry (Phase 6) |
+| Planned | Langfuse + OpenTelemetry (Phase 6) |
 
 ## Quickstart
 
@@ -143,6 +148,7 @@ uv run python -m aidev.llm usage     # month-to-date spend against the monthly c
 uv run python -m aidev.validation build-image  # the sandbox image (needs Docker)
 uv run python -m aidev.validation eval         # the validator against its seeded bugs
 uv run uvicorn aidev.api.main:app --reload
+AGENTS=scripted uv run python -m aidev.runs worker  # runs integration tasks (set AGENTS in .env for the API too)
 # http://localhost:8000/health   http://localhost:8000/ready   http://localhost:8000/docs
 ```
 
@@ -205,6 +211,9 @@ npm run media                        # re-record this README's GIF and screensho
 - [ ] **Phase 4: Agent graph + fix loop.** A thin slice first (analyst → researcher → coder →
   validator → diagnostician on one Stripe → Slack task), then the architect, contract
   compiler, test author, reviewer and packager
+  - [x] Run engine: queue, checkpoints, fix loop, per-run budget, scripted agents (ADR 020)
+  - [ ] The thin slice's real agents
+  - [ ] The remaining agents, and tasks beyond Stripe → Slack
 - [ ] **Phase 5: Recorded real runs.** Load exported runs into the replay view, and
   re-record this README from a real run in place of the scripted sample; assumption
   overrides, run history
@@ -251,6 +260,8 @@ backend/              Python backend (package: aidev)
   src/aidev/rag/      Docs index: corpus, chunking, embeddings, BM25 + vector search, eval
   src/aidev/llm/      LLM client interface, Claude adapter, pricing, spend meter and caps
   src/aidev/router/   Two-tier router: rules, nearest neighbour, classifier, eval
+  src/aidev/agents/   The agent graph, its shared state, scripted agents
+  src/aidev/runs/     Run queue, checkpoints and the worker
   src/aidev/validation/  Sandbox runner, checks, staged validator, seeded-bug eval
   src/aidev/infra/    Postgres / Redis clients
   migrations/         Alembic database migrations

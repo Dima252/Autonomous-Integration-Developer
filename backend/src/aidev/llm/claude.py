@@ -78,6 +78,15 @@ def _params(request: LLMRequest) -> dict[str, Any]:
     }
     if request.system:
         params["system"] = request.system
+    if request.cache:
+        # Two breakpoints: a fixed one after the system prompt, and an automatic one that
+        # follows the end of the conversation.
+        ephemeral = {"type": "ephemeral"}
+        params["cache_control"] = ephemeral
+        if request.system:
+            params["system"] = [
+                {"type": "text", "text": request.system, "cache_control": ephemeral}
+            ]
     if request.thinking:
         params["thinking"] = {"type": "adaptive"}
     elif request.model in _CAN_DISABLE_THINKING and request.effort in ("low", "medium", "high"):

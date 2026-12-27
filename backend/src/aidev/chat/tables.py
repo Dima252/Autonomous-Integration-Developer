@@ -4,6 +4,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     Table,
     Text,
     Uuid,
@@ -39,8 +40,8 @@ messages = Table(
     Index(None, "conversation_id", "id"),
 )
 
-# An integration run. Phase 4 adds the agent graph that executes it; its LangGraph
-# checkpoints are keyed by this id.
+# An integration run, and the queue the workers take them from (aidev.runs.queue). Its
+# LangGraph checkpoints are keyed by this id.
 runs = Table(
     "runs",
     metadata,
@@ -53,8 +54,13 @@ runs = Table(
     ),
     Column("request", Text, nullable=False),
     Column("systems", JSONB, nullable=False, server_default="[]"),
-    Column("status", Text, nullable=False),  # queued | running | completed | failed
+    Column("status", Text, nullable=False),  # aidev.chat.store.RunStatus
+    # The worker holding the run, until when, and how many times one has started it.
+    Column("worker", Text),
+    Column("lease_until", DateTime(timezone=True)),
+    Column("attempts", Integer, nullable=False, server_default="0"),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Index(None, "conversation_id"),
+    Index(None, "status", "created_at"),
 )

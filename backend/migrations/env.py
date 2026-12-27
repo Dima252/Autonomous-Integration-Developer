@@ -18,6 +18,12 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 
+def include_name(name: str | None, type_: str, parent_names: object) -> bool:
+    """LangGraph creates and migrates its own `checkpoint*` tables (aidev.runs.checkpoints);
+    without this, autogenerate would drop them."""
+    return not (type_ == "table" and name is not None and name.startswith("checkpoint"))
+
+
 def run_migrations_offline() -> None:
     """Emit SQL to stdout instead of running it (`alembic upgrade head --sql`)."""
     context.configure(
@@ -31,7 +37,7 @@ def run_migrations_offline() -> None:
 
 
 def _run(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=metadata)
+    context.configure(connection=connection, target_metadata=metadata, include_name=include_name)
     with context.begin_transaction():
         context.run_migrations()
 
