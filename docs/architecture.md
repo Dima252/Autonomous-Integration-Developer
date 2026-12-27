@@ -189,8 +189,8 @@ The checks run in the sandbox, cheapest and most decisive first:
 | 1 | `uv pip install` the generated requirements | Missing or invented packages |
 | 2 | `ruff` + `pyright` with the real provider SDKs installed | Syntax and type errors, **SDK methods that don't exist** |
 | 3 | Grounding check: AST-extract every HTTP call and match it to the catalog | Invented REST endpoints and params |
-| 4 | `pytest` against Prism mock servers, plus **signed** webhook payload replays | Behavioral bugs, broken signature verification, calls the provider's spec doesn't allow |
-| 5 | `semgrep` / `bandit`, secret scan | Security issues, hardcoded secrets |
+| 4 | `bandit`, and `gitleaks` for hardcoded secrets | Insecure code (TLS checks off, shell injection, no timeout), leaked keys |
+| 5 | `pytest` against Prism mock servers, plus **signed** webhook payload replays | Behavioral bugs, broken signature verification, calls the provider's spec doesn't allow |
 | 6 | LLM Reviewer (only once 1–5 pass) | Unmet requirements, playbook violations |
 
 The sandbox's isolation, the install rules, the stages and the seeded-bug eval are in
@@ -338,6 +338,7 @@ search falls back to BM25. `python -m aidev.llm usage` shows month-to-date spend
 - **Providers:** Stripe, Slack, GitHub, HubSpot.
 - **Generated code:** Python (FastAPI services, webhook handlers, API clients).
 - **Sandbox:** local Docker.
-- **Hosting:** nothing is always on. The README shows recorded runs, and live mode runs
+- **Hosting:** nothing is always on. The README shows the scripted sample run until
+  Phase 5 records real ones, and live mode runs
   the full stack on one VM created on demand (ADR 016, 018, and the README's Deployment
   section).

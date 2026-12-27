@@ -85,6 +85,6 @@ export const CHECKS = [
   { id: "pyright", name: "Types", detail: "pyright with the real SDKs" },
   { id: "grounding", name: "Grounding", detail: "every HTTP call exists in the catalog" },
   { id: "pytest", name: "Tests", detail: "pytest against Prism mocks + signed webhooks" },
-  { id: "security", name: "Security", detail: "semgrep, bandit, secret scan" },
+  { id: "security", name: "Security", detail: "bandit, gitleaks" },
   { id: "review", name: "Review", detail: "LLM reviewer against spec and playbook" },
 ] as const;

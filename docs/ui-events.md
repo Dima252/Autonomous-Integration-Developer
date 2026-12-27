@@ -35,7 +35,7 @@ Every event has the envelope from `aidev.events.bus`:
 | `retrieval.hits` | `query: str`, `hits: [{title, url, breadcrumb, provider, doc_type}]` | Sources |
 | `iteration.started` | `iteration: int`, `reason: str` | Separator in the timeline; the self-healing loop's counter |
 | `code.delta` | `iteration: int`, `path: str`, `content: str` (the whole file) | Code: file tree, editor, diff against the previous iteration |
-| `check.result` | `iteration: int`, `check: install\|ruff\|pyright\|grounding\|pytest\|security\|review`, `status: pass\|fail\|skip`, `summary: str`, `output?: str` | Checks matrix and output panel |
+| `check.result` | `iteration: int`, `check: install\|ruff\|pyright\|grounding\|security\|pytest\|review`, `status: pass\|fail\|skip`, `summary: str`, `output?: str` | Checks matrix and output panel |
 | `lesson.learned` | `lesson: str`, `provider: str` | Spec & decisions › Learned |
 | `run.completed` | `summary: str`, `iterations: int`, `cost_usd: float`, `duration_s: float` | Status "Completed" |
 | `run.failed` | `reason: str` (`not_implemented` until the agent graph exists) | Status "Stopped" and an explanation |

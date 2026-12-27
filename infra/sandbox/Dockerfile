@@ -7,6 +7,7 @@
 FROM python:3.12-slim
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.7 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/gitleaks/gitleaks:v8.30.1 /usr/bin/gitleaks /usr/local/bin/gitleaks
 
 # The tools live apart from the code's dependencies (/deps), so a generated
 # requirements.txt can't replace them. pyright[nodejs] brings its own Node.js, so it
@@ -19,7 +20,7 @@ RUN uv venv /opt/tools \
 # The checks' configuration, outside the workspace: code under validation can't
 # loosen its own rules. The testkit (webhook signing, the mock_api fixture) is
 # importable by every test.
-COPY ruff.toml pyrightconfig.json pytest.ini /etc/aidev/
+COPY ruff.toml pyrightconfig.json pytest.ini bandit.ini gitleaks.toml /etc/aidev/
 COPY testkit /opt/testkit
 
 RUN useradd --uid 10001 --create-home sandbox \

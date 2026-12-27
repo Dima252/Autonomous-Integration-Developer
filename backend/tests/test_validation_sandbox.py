@@ -4,6 +4,7 @@ import pytest
 
 from aidev.config import get_settings
 from aidev.validation.cases import apply, load_cases
+from aidev.validation.models import Check
 from aidev.validation.sandbox import DockerSandbox, docker
 from aidev.validation.specs import SpecLibrary
 from aidev.validation.validator import Validator
@@ -65,6 +66,19 @@ async def test_a_timeout_kills_the_container_and_nothing_is_left(sandbox: Docker
     vols = await docker("volume", "ls", "-q", "--filter", "label=aidev.validation")
     nets = await docker("network", "ls", "-q", "--filter", "label=aidev.validation")
     assert ps.stdout.strip() == vols.stdout.strip() == nets.stdout.strip() == ""
+
+
+async def test_workspace_files_cannot_switch_security_rules_off(sandbox: DockerSandbox) -> None:
+    files = {
+        "requirements.txt": "",
+        "app.py": "import subprocess\nimport sys\n\nsubprocess.run(sys.argv[1], shell=True)\n"
+        + f'KEY = "{"xoxb"}-263594206564-2343594206574-FGqddMF8t08v8N7Oq4i57vs1"\n',
+        ".bandit": "[bandit]\nskips = B602,B607\n",
+        ".gitleaks.toml": "[allowlist]\npaths = ['.*']\n",
+    }
+    stages = [(Check.SECURITY,)]
+    report = await Validator(sandbox, stages=stages).validate(Workspace(files))
+    assert {f.kind for f in report.failures} == {"B602", "secret"}
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda c: c.name)

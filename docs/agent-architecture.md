@@ -68,7 +68,7 @@ The design in between:
 | **Contract Compiler** | Evidence → exact `ApiContract` | Checks every operation against the API catalog in code |
 | **Test Author** | Spec → acceptance tests, written **before** the code | Tests come from the requirements, so they're an independent check |
 | **Coder** | Writes the project; targeted patches during fixes | Writes only against the contract; reads the lessons list before each attempt |
-| **Validator** | Deterministic checks (install, lint, types, grounding, tests, security) | No LLM in the verdict, so the verdict can't be hallucinated |
+| **Validator** | Deterministic checks (install, lint, types, grounding, security, tests) | No LLM in the verdict, so the verdict can't be hallucinated |
 | **Diagnostician** | Root-cause analysis of failures | Forms hypotheses, classifies the cause, picks the recovery route, writes a lesson |
 | **Reviewer** | Checks code against the spec, decisions and playbook once tests pass | Catches "tests pass but the requirement was missed" |
 | **Packager** | README, setup steps, decision summary, assumptions, citations | Explains *why*, not just *what* |

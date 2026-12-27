@@ -14,7 +14,7 @@ from aidev.validation.workspace import Workspace
 # together, so one iteration reports every static problem at once (ADR 019).
 STAGES: tuple[tuple[Check, ...], ...] = (
     (Check.INSTALL,),
-    (Check.RUFF, Check.PYRIGHT, Check.GROUNDING),
+    (Check.RUFF, Check.PYRIGHT, Check.GROUNDING, Check.SECURITY),
     (Check.PYTEST,),
 )
 

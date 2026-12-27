@@ -4,6 +4,7 @@ configuration lives in the image (infra/sandbox/), outside the workspace, so the
 under validation can't loosen its own rules."""
 
 import ast
+import asyncio
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -28,6 +29,7 @@ class Timeouts:
     install: float = 180
     ruff: float = 60
     pyright: float = 180
+    security: float = 60
     mocks: float = 90  # Prism starting, counted from the start of the validation
     pytest: float = 180
 
@@ -260,6 +262,77 @@ async def grounding(ctx: CheckContext) -> CheckResult:
     return _result(Check.GROUNDING, failures, output, ok)
 
 
+# --- security ------------------------------------------------------------------------
+
+
+def parse_bandit(stdout: str) -> list[Failure]:
+    return [
+        Failure(
+            Check.SECURITY,
+            item["test_id"],
+            _rel(item["filename"]).removeprefix("./"),
+            item["issue_text"].splitlines()[0],
+            item["line_number"],
+        )
+        for item in json.loads(stdout)["results"]
+    ]
+
+
+def parse_gitleaks(stdout: str) -> list[Failure]:
+    """One failure per secret. The report is redacted, and the message names only the
+    rule: failures go into events and prompts, where a secret mustn't."""
+    found = {
+        (item["RuleID"], _rel(item["File"]).removeprefix("./"), item["StartLine"])
+        for item in json.loads(stdout)
+    }
+    return [
+        Failure(Check.SECURITY, "secret", path, f"hardcoded secret: {rule}", line)
+        for rule, path, line in sorted(found, key=lambda f: (f[1], f[2], f[0]))
+    ]
+
+
+async def security(ctx: CheckContext) -> CheckResult:
+    """Bandit for insecure code, gitleaks for hardcoded secrets. Tests are left out:
+    they hold fake secrets and asserts, and the coder can't edit them. Comments and
+    files that switch findings off are ignored or refused, so code can't excuse itself."""
+    # The levels are bandit's: medium severity and up. Its low ones are mostly guesses
+    # from variable names, which gitleaks does better.
+    bandit = [
+        "bandit", "--ini", "/etc/aidev/bandit.ini", "--ignore-nosec", "--severity-level",
+        "medium", "--format", "json", "--quiet", "--exit-zero", "--recursive", ".",
+    ]  # fmt: skip
+    gitleaks = [
+        "gitleaks", "dir", ".", "--config", "/etc/aidev/gitleaks.toml",
+        "--ignore-gitleaks-allow", "--redact", "--no-banner", "--log-level", "error",
+        "--report-format", "json", "--report-path", "-", "--exit-code", "0",
+    ]  # fmt: skip
+    timeout = ctx.timeouts.security
+    code, secrets = await asyncio.gather(
+        ctx.session.exec(bandit, timeout), ctx.session.exec(gitleaks, timeout)
+    )
+    # Gitleaks has no option to skip this file.
+    failures = [
+        Failure(Check.SECURITY, "suppression", path, ".gitleaksignore isn't allowed")
+        for path in ctx.workspace.files
+        if path.rsplit("/", 1)[-1] == ".gitleaksignore"
+    ]
+    errors = ""
+    for tool, r, parse in (("bandit", code, parse_bandit), ("gitleaks", secrets, parse_gitleaks)):
+        if r.timed_out:
+            return _timed_out(Check.SECURITY, r, timeout)
+        try:
+            if r.exit_code != 0:
+                raise ValueError(f"exit code {r.exit_code}")
+            failures += [f for f in parse(r.stdout) if not g.is_test_file(f.location)]
+        except (ValueError, KeyError, TypeError):  # JSONDecodeError is a ValueError
+            failures.append(Failure(Check.SECURITY, "tool_error", "", f"{tool} failed to run"))
+            errors += r.stderr
+    output = "\n".join(f"{f.location}:{f.line or 1} {f.kind} {f.message}" for f in failures)
+    return _result(
+        Check.SECURITY, failures, f"{output}\n{errors}".strip(), "no insecure code or secrets"
+    )
+
+
 # --- pytest --------------------------------------------------------------------------
 
 
@@ -329,5 +402,6 @@ CHECKS: dict[Check, CheckFn] = {
     Check.RUFF: ruff,
     Check.PYRIGHT: pyright,
     Check.GROUNDING: grounding,
+    Check.SECURITY: security,
     Check.PYTEST: pytest,
 }

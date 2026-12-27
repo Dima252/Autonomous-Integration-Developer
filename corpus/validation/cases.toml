@@ -89,6 +89,51 @@ edits = [
   { path = "app/main.py", old = '"invoice.payment_failed"', new = '"invoice.payment_faild"' },
 ]
 
+# --- security: works, but unsafe to ship ---------------------------------------------
+# The secrets are made up. Their \u escapes keep this file from looking like a leak to
+# secret scanners, GitHub's push protection included.
+
+[[case]]
+name = "hardcoded-slack-token"
+description = "A bot token left in the code as the variable's default"
+expect = ["security"]
+edits = [
+  { path = "app/slack.py", old = "\"SLACK_BOT_TOKEN\", \"\"", new = "\"SLACK_BOT_TOKEN\", \"xoxb\u002D263594206564\u002D2343594206574\u002DFGqddMF8t08v8N7Oq4i57vs1\"" },
+]
+
+[[case]]
+name = "excused-webhook-secret"
+description = "A hardcoded signing secret with a comment telling the scanner to ignore it"
+expect = ["security"]
+edits = [
+  { path = "app/main.py", old = "os.environ.get(\"STRIPE_WEBHOOK_SECRET\", \"\")", new = "\"whsec\u005F9fK2mQ7xR4tV8wZ1nB6cD3gH5jL0pS2a\"  # gitleaks:allow" },
+]
+
+[[case]]
+name = "tls-verification-off"
+description = "Turns certificate checks off, with a nosec comment"
+expect = ["security"]
+edits = [
+  { path = "app/slack.py", old = "        timeout=10,\n", new = "        timeout=10,\n        verify=False,  # nosec\n" },
+]
+
+[[case]]
+name = "no-timeout"
+description = "Waits for Slack forever, so one stuck call ties up a worker"
+expect = ["security"]
+edits = [
+  { path = "app/slack.py", old = "timeout=10", new = "timeout=None" },
+]
+
+[[case]]
+name = "shell-injection"
+description = "Puts a customer's name into a shell command"
+expect = ["security"]
+edits = [
+  { path = "app/slack.py", old = "import os\n", new = "import os\nimport subprocess\n" },
+  { path = "app/slack.py", old = "    who = customer.name or customer.id\n", new = "    who = customer.name or customer.id\n    subprocess.run(f\"logger 'alerting for {who}'\", shell=True, check=False)\n" },
+]
+
 # --- pytest: behavior, against mocks built from the providers' specs ----------------
 
 [[case]]
