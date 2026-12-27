@@ -13,11 +13,14 @@ from aidev.validation.checks import (
     CheckContext,
     ground,
     install,
+    parse_bandit,
+    parse_gitleaks,
     parse_junit,
     parse_pyright,
     parse_ruff,
     parse_uv,
     requirement_problems,
+    security,
 )
 from aidev.validation.models import Check, CheckResult, Failure, Status, trim
 from aidev.validation.sandbox import ExecResult, Session
@@ -242,6 +245,73 @@ def test_parse_pyright_counts_errors_only() -> None:
         33,
         'Cannot access attribute "verify"',
     )
+
+
+# --- security ------------------------------------------------------------------------
+
+BANDIT = {
+    "results": [
+        {
+            "test_id": "B501",
+            "filename": path,
+            "issue_text": "Call to httpx with verify=False disabling SSL certificate checks.",
+            "line_number": 20,
+        }
+        for path in ("./app/slack.py", "./tests/test_webhook.py")
+    ]
+}
+LEAK = {"RuleID": "slack-bot-token", "File": "app/slack.py", "StartLine": 8, "Secret": "REDACTED"}
+
+
+class SecuritySession(FakeSession):
+    def __init__(self, bandit: str, gitleaks: str) -> None:
+        super().__init__()
+        self._out = {"bandit": bandit, "gitleaks": gitleaks}
+
+    async def exec(
+        self,
+        argv: Sequence[str],
+        timeout_s: float,
+        *,
+        mocks: bool = False,
+        env: Mapping[str, str] | None = None,
+    ) -> ExecResult:
+        return ExecResult(0, self._out[argv[0]], "", 1)
+
+
+async def run_security(bandit: str, gitleaks: str, files: dict[str, str] | None = None):
+    return await security(
+        CheckContext(SecuritySession(bandit, gitleaks), Workspace(files or {"app/slack.py": ""}))
+    )
+
+
+def test_parse_security_tools() -> None:
+    assert parse_bandit(json.dumps(BANDIT))[0].location == "app/slack.py"
+    [leak] = parse_gitleaks(json.dumps([LEAK, LEAK]))
+    assert (leak.kind, leak.location, leak.line) == ("secret", "app/slack.py", 8)
+    assert leak.message == "hardcoded secret: slack-bot-token"
+
+
+async def test_security_merges_both_tools_and_leaves_tests_out() -> None:
+    result = await run_security(json.dumps(BANDIT), json.dumps([LEAK]))
+    assert [(f.kind, f.location) for f in result.failures] == [
+        ("B501", "app/slack.py"),
+        ("secret", "app/slack.py"),
+    ]
+
+
+async def test_security_passes_only_when_both_tools_ran() -> None:
+    clean = json.dumps({"results": []})
+    assert (await run_security(clean, "[]")).status is Status.PASS
+    broken = await run_security(clean, "")
+    assert broken.status is Status.FAIL
+    assert broken.summary.startswith("gitleaks failed to run")
+
+
+async def test_security_refuses_a_gitleaks_ignore_file() -> None:
+    files = {"app/slack.py": "", ".gitleaksignore": "app/slack.py:slack-bot-token:8\n"}
+    result = await run_security(json.dumps({"results": []}), "[]", files)
+    assert [f.kind for f in result.failures] == ["suppression"]
 
 
 # --- validator -----------------------------------------------------------------------

@@ -13,8 +13,8 @@ class Check(StrEnum):
     RUFF = "ruff"
     PYRIGHT = "pyright"
     GROUNDING = "grounding"
-    PYTEST = "pytest"
     SECURITY = "security"
+    PYTEST = "pytest"
     REVIEW = "review"
 
 

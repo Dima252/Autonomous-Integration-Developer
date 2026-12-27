@@ -710,3 +710,22 @@ validator has to be shown to work before any agent relies on its verdicts.
   compared to `True`, and a Slack call without its required `channel`. That last one is
   caught only by the mock's contract check. 15 of 15 as expected, ~6–9 s per
   validation.
+
+**Phase 3c addition: security** (2026-12-27).
+- **Two tools, one check.** Bandit finds insecure code, and gitleaks finds hardcoded
+  secrets, with one added rule for Stripe webhook secrets. Bandit reports from medium
+  severity up. Its low findings are mostly guesses from variable names, which gitleaks
+  does better. Semgrep was planned too, but its rules are downloaded at run time and
+  bandit covers what this code needs.
+- **It runs with the static checks, not after the tests** as first planned. Neither tool
+  runs the code, and one iteration should report every static problem at once.
+- **Code can't excuse itself.** `# nosec` and `gitleaks:allow` comments are ignored. The
+  tools' config is passed from the image, which also stops them from reading a
+  `.bandit` or `.gitleaks.toml` in the workspace. Gitleaks always reads a
+  `.gitleaksignore`, so a workspace containing one fails the check.
+- **Tests are left out.** They hold fake secrets and asserts, and the Coder can't edit
+  them. **Secrets are never repeated:** a failure names the rule and the line, because
+  failures end up in events and prompts.
+- **Five more seeded cases,** 20 in all: a bot token as an environment variable's
+  default, a signing secret with an "ignore this" comment, TLS verification turned off,
+  no timeout, and a customer name in a shell command. 20 of 20 as expected.

@@ -1,0 +1,10 @@
+# Gitleaks' own rules, plus the secrets of our providers that they don't cover.
+# Passing this file also stops gitleaks from reading a `.gitleaks.toml` in the workspace.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "stripe-webhook-secret"
+description = "Stripe webhook signing secret"
+regex = '''\bwhsec_[A-Za-z0-9+/=]{24,}'''
+keywords = ["whsec_"]
