@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncGenerator, Callable
 from datetime import datetime
+from uuid import UUID
 
 from pydantic import BaseModel
 
@@ -28,6 +29,9 @@ class MemoryLedger:
                 for x in u
             ),
         )
+
+    async def run_cost(self, run_id: UUID) -> float:
+        return sum(r.cost_usd for _, r in self.records if r.run_id == run_id)
 
 
 DEFAULT_USAGE = Usage(input_tokens=100, output_tokens=20)

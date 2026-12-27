@@ -67,7 +67,13 @@ async def build_services(
         )
     router = Router(llm, model_for(Role.ROUTER, settings.llm_profile), examples)
     chat = ChatService(
-        store, router, llm, bus, search, lambda role: model_for(role, settings.llm_profile)
+        store,
+        router,
+        llm,
+        bus,
+        search,
+        lambda role: model_for(role, settings.llm_profile),
+        agents=settings.agents != "off",
     )
     services = Services(store, bus, redis, chat)
     if examples is not None:

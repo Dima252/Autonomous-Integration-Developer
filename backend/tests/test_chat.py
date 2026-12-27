@@ -25,11 +25,11 @@ def _llm(intent: str, systems: list[str] | None = None, query: str = "", text: s
 
 
 async def _chat(
-    llm: FakeLLM, text: str, search: FakeSearch | None = None
+    llm: FakeLLM, text: str, search: FakeSearch | None = None, agents: bool = False
 ) -> tuple[list[ChatEvent], MemoryChatStore, MemoryBus, UUID]:
     store, bus = MemoryChatStore(), MemoryBus()
     service = ChatService(
-        store, Router(llm, HAIKU), llm, bus, search or FakeSearch(), lambda _: HAIKU
+        store, Router(llm, HAIKU), llm, bus, search or FakeSearch(), lambda _: HAIKU, agents
     )
     cid = await store.create_conversation()
     events = [e async for e in service.reply(cid, text)]
@@ -106,6 +106,17 @@ async def test_integration_task_opens_a_run_and_publishes_its_events() -> None:
     assert store.runs[run_id]["status"] == RunStatus.FAILED
     assert [e.type for e in bus.events[run_id]] == [EventType.RUN_CREATED, EventType.RUN_FAILED]
     assert "(Stripe, Slack)" in _text(events)
+
+
+async def test_integration_task_is_queued_when_agents_are_on() -> None:
+    llm = _llm("integration_task", systems=["stripe", "slack"])
+
+    events, store, bus, _ = await _chat(llm, "alert slack on failed payments", agents=True)
+
+    run_id = UUID(next(e for e in events if e.type == "run").data["run_id"])
+    assert store.runs[run_id]["status"] == RunStatus.QUEUED
+    assert [e.type for e in bus.events[run_id]] == [EventType.RUN_CREATED]
+    assert "I've started run" in _text(events)
 
 
 async def test_classifier_over_budget_says_so() -> None:

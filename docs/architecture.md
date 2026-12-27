@@ -57,7 +57,7 @@ Components:
 |---|---|
 | **Web** (Next.js) | Chat with routes and citations; a run workspace with the live agent graph, timeline, code diffs between iterations, checks, sources, and the assumption and decision ledger (ADR 015) |
 | **API gateway** (FastAPI) | Auth, routing, the cheap paths (chit-chat, docs Q&A), run creation, SSE |
-| **Worker** (Arq + LangGraph) | Executes integration runs. A run outlives any single HTTP request. |
+| **Worker** (LangGraph) | Executes integration runs. A run outlives any single HTTP request. |
 | **Postgres + pgvector** | Docs index, API catalog, LangGraph checkpoints, conversations, long-term memory |
 | **Redis** | Job queue, per-run event streams, rate limits |
 | **Sandbox** | Runs untrusted generated code with no network access, alongside Prism mock servers |
@@ -219,8 +219,8 @@ ADR 019. The diagnose/fix loop that consumes these results is described in the a
 - `lesson.learned`
 
 **Pipeline:**
-1. Graph nodes emit events through LangGraph's custom stream writer.
-2. The worker appends them to a Redis Stream per run (`XADD`). A per-run counter supplies
+1. Graph nodes emit events through the run's context (`RunContext.emit`).
+2. Each is appended to a Redis Stream per run (`XADD`). A per-run counter supplies
    `seq`. The stream is capped at 10,000 entries and expires 7 days after the run ends.
 3. `GET /runs/{id}/events` serves them as SSE. Each event's `id` is its stream entry id,
    so a reconnect with `Last-Event-ID` resumes right after the last event seen. The
@@ -244,7 +244,7 @@ model-written.
 
 | Scope | Storage | Contents |
 |---|---|---|
-| Run state | LangGraph `PostgresSaver` | Typed blackboard per thread. Resumable and inspectable, and you can rewind to earlier steps. |
+| Run state | LangGraph `PostgresSaver`, run in threads (ADR 020) | Typed blackboard per thread. Resumable and inspectable, and you can rewind to earlier steps. |
 | Conversation | Postgres `messages` | Full history plus a rolling summary for long threads |
 | User preferences | Postgres | Language, framework, style |
 | Solution memory | pgvector | Successful runs (task embedding → contract + code), used as examples |
@@ -327,7 +327,8 @@ search falls back to BM25. `python -m aidev.llm usage` shows month-to-date spend
 | Orchestration | LangGraph + Postgres checkpointer |
 | LLMs | Anthropic SDK behind `LLMClient` |
 | Retrieval | Postgres 17 + pgvector, Postgres full-text search, Voyage embeddings + reranker |
-| Queue / events | Redis 7, Arq, Redis Streams |
+| Queue | Postgres (`FOR UPDATE SKIP LOCKED`, leases; ADR 020) |
+| Events | Redis 7 Streams |
 | Sandbox | Docker (`--network none`), Stoplight Prism |
 | Frontend | Next.js (App Router), TypeScript, Tailwind, React Flow, Monaco, Motion |
 | Observability | Langfuse, OpenTelemetry |

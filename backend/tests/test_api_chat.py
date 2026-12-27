@@ -7,11 +7,13 @@ from fastapi.testclient import TestClient
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from aidev.api.chat import EVENTS_BLOCK_MS
 from aidev.api.main import create_app
 from aidev.api.services import Services
 from aidev.chat.service import ChatService
 from aidev.config import Settings
 from aidev.events.bus import EventType, RunEvent
+from aidev.infra.redis import create_client
 from aidev.llm.models import HAIKU
 from aidev.router.router import Router
 from tests.chat_fakes import FakeSearch, MemoryBus, MemoryChatStore
@@ -134,3 +136,8 @@ async def test_run_events_resume_after_last_event_id() -> None:
 
 def test_unknown_run_is_a_404(client: TestClient) -> None:
     assert client.get(f"/runs/{uuid4()}/events").status_code == 404
+
+
+def test_redis_waits_longer_than_an_idle_event_stream_blocks() -> None:
+    client = create_client("redis://localhost")
+    assert client.connection_pool.connection_kwargs["socket_timeout"] * 1000 > EVENTS_BLOCK_MS

@@ -14,6 +14,7 @@ from aidev.chat.tables import conversations, messages, runs
 
 
 class RunStatus(StrEnum):
+    CREATED = "created"  # recorded, not yet offered to the workers
     QUEUED = "queued"
     RUNNING = "running"
     COMPLETED = "completed"
@@ -21,7 +22,7 @@ class RunStatus(StrEnum):
 
 
 # A run the user can still edit with a follow-up.
-EDITABLE = (RunStatus.QUEUED, RunStatus.RUNNING, RunStatus.COMPLETED)
+EDITABLE = (RunStatus.CREATED, RunStatus.QUEUED, RunStatus.RUNNING, RunStatus.COMPLETED)
 
 
 @dataclass(frozen=True)
@@ -130,7 +131,7 @@ class PostgresChatStore:
                     conversation_id=conversation_id,
                     request=request,
                     systems=list(systems),
-                    status=RunStatus.QUEUED,
+                    status=RunStatus.CREATED,
                 )
             )
         return run_id

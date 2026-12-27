@@ -1,11 +1,21 @@
 from datetime import UTC, datetime
+from uuid import uuid4
 
 import pytest
 
 from aidev.llm.meter import MeteredLLM, Service, SpendMeter, UsageRecord
 from aidev.llm.models import HAIKU, OPUS
 from aidev.llm.pricing import UnpricedModelError, cost_usd
-from aidev.llm.types import BudgetExceededError, ChatMessage, LLMRequest, Role, TextDelta, Usage
+from aidev.llm.run_budget import RunLLM
+from aidev.llm.types import (
+    BudgetExceededError,
+    ChatMessage,
+    LLMRequest,
+    Role,
+    RunBudgetExceededError,
+    TextDelta,
+    Usage,
+)
 from tests.llm_fakes import FakeLLM, MemoryLedger
 
 NOW = datetime(2026, 10, 21, 12, 0, tzinfo=UTC)
@@ -123,3 +133,19 @@ async def test_abandoned_stream_records_an_estimate() -> None:
     assert record.usage.estimated
     assert record.usage.input_tokens > 0
     assert record.cost_usd > 0
+
+
+async def test_a_run_pays_for_its_own_calls_until_its_budget_is_spent() -> None:
+    ledger, run_id = MemoryLedger(), uuid4()
+    metered = MeteredLLM(FakeLLM(), _meter(ledger), Service.ANTHROPIC)
+    one_call = (100 * 0.10 + 20 * 0.50) / 1e6
+    await metered.complete(_request())  # someone else's
+    llm = RunLLM(metered, ledger, run_id, usd_cap=1.5 * one_call)
+
+    await llm.complete(_request())
+    _ = [c async for c in llm.stream(_request())]
+    assert await ledger.run_cost(run_id) == pytest.approx(2 * one_call)
+
+    with pytest.raises(RunBudgetExceededError, match="RUN_USD_CAP"):
+        await llm.complete(_request())
+    assert len(ledger.records) == 3

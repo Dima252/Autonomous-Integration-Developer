@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     sandbox_image: str = "aidev-sandbox:latest"
     sandbox_dir: Path = REPO_ROOT / "infra" / "sandbox"
 
+    # Integration runs (ADR 020). "off": requests are recorded and stop there. "scripted":
+    # a fixed Stripe to Slack run through the real engine and sandbox, with no LLM calls.
+    agents: Literal["off", "scripted"] = "off"
+    run_usd_cap: float = 0.50
+    run_max_fixes: int = 5
+
     # Chat API
     chat_rate_limit_per_minute: int = 20  # per client IP
     max_message_chars: int = 4000

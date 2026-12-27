@@ -26,6 +26,7 @@ from aidev.chat.prompts import (
     DEGRADED_REPLY,
     DOCS_SYSTEM,
     EDIT_REPLY,
+    RUN_QUEUED_REPLY,
     RUN_REPLY,
     TEMPLATES,
 )
@@ -90,6 +91,7 @@ class ChatService:
         bus: EventBus,
         search: Search,
         model_for: Callable[[Role], str],
+        agents: bool = False,
     ) -> None:
         self.store = store
         self.router = router
@@ -97,6 +99,7 @@ class ChatService:
         self.bus = bus
         self.search = search
         self.model_for = model_for
+        self.agents = agents  # whether a worker is there to take runs
         self._background: set[asyncio.Task[Any]] = set()
 
     async def reply(self, conversation_id: UUID, text: str) -> AsyncGenerator[ChatEvent]:
@@ -264,19 +267,23 @@ class ChatService:
                 data={"request": text, "systems": systems},
             ),
         )
-        # Phase 2 has no worker: the agent graph that executes runs is Phase 4.
-        await self.bus.publish(
-            run_id,
-            RunEvent(
-                EventType.RUN_FAILED,
-                "The agent graph isn't built yet (Phase 4)",
-                data={"reason": "not_implemented"},
-            ),
-        )
-        await self.store.set_run_status(run_id, RunStatus.FAILED)
+        if self.agents:
+            # Only now can a worker take it: a run's events have one writer at a time.
+            await self.store.set_run_status(run_id, RunStatus.QUEUED)
+        else:
+            await self.bus.publish(
+                run_id,
+                RunEvent(
+                    EventType.RUN_FAILED,
+                    "The agents are switched off",
+                    data={"reason": "not_implemented"},
+                ),
+            )
+            await self.store.set_run_status(run_id, RunStatus.FAILED)
         reply.meta["run_id"] = str(run_id)
         yield ChatEvent("run", {"run_id": str(run_id), "events_url": f"/runs/{run_id}/events"})
-        yield _delta(RUN_REPLY.format(systems=_systems_text(decision.systems), run=str(run_id)[:8]))
+        template = RUN_QUEUED_REPLY if self.agents else RUN_REPLY
+        yield _delta(template.format(systems=_systems_text(decision.systems), run=str(run_id)[:8]))
 
     # --- helpers ----------------------------------------------------------------------
 

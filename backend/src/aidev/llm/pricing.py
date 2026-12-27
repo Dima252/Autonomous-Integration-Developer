@@ -1,4 +1,4 @@
-"""Prices in USD per million tokens, Anthropic first-party rates (checked 2026-10-21).
+"""Prices in USD per million tokens, Anthropic first-party rates (checked 2026-12-27).
 
 Every model the system can call must be listed: the spend meter refuses to record an
 unpriced model rather than let it run uncapped.
@@ -36,7 +36,7 @@ PRICES: dict[str, Price] = {
         long_output=2.50,
         long_cache_read=0.05,
     ),
-    SONNET: Price(input=2.00, output=10.00, cache_read=0.20),
+    SONNET: Price(input=2.00, output=10.00, cache_read=0.10),
     OPUS: Price(input=4.00, output=20.00, cache_read=0.20),
 }
 

@@ -118,6 +118,12 @@ function node(view: RunView, id: string): NodeView {
   return view.nodes[id];
 }
 
+// A run that a second worker continues can repeat the events of the step it was in, so
+// lists take each entry once.
+function addOnce<T>(list: T[], item: T, same: (a: T) => boolean): void {
+  if (!list.some(same)) list.push(item);
+}
+
 function currentIteration(view: RunView): number {
   return view.iterations.at(-1)?.n ?? 1;
 }
@@ -157,13 +163,15 @@ function apply(view: RunView, e: RunEvent): void {
     case "thought.update":
       if (e.node) node(view, e.node).label = e.label;
       break;
-    case "assumption.recorded":
-      view.assumptions.push({
-        text: str(d.text, e.label),
-        reason: str(d.reason),
-        overridable: d.overridable !== false,
-      });
+    case "assumption.recorded": {
+      const text = str(d.text, e.label);
+      addOnce(
+        view.assumptions,
+        { text, reason: str(d.reason), overridable: d.overridable !== false },
+        (a) => a.text === text,
+      );
       break;
+    }
     case "decision.recorded":
       view.decisions.push({
         decision: str(d.decision, e.label),
@@ -171,20 +179,25 @@ function apply(view: RunView, e: RunEvent): void {
         rationale: str(d.rationale),
       });
       break;
-    case "retrieval.hits":
-      view.retrievals.push({
-        node: e.node ?? "researcher",
-        query: str(d.query, e.label),
-        hits: Array.isArray(d.hits) ? (d.hits as Hit[]) : [],
-      });
+    case "retrieval.hits": {
+      const from = e.node ?? "researcher";
+      const query = str(d.query, e.label);
+      addOnce(
+        view.retrievals,
+        { node: from, query, hits: Array.isArray(d.hits) ? (d.hits as Hit[]) : [] },
+        (r) => r.node === from && r.query === query,
+      );
       if (e.node) node(view, e.node);
       break;
+    }
     case "clarification.requested":
       view.questions = Array.isArray(d.questions) ? d.questions.map(String) : [e.label];
       break;
-    case "iteration.started":
-      view.iterations.push({ n: num(d.iteration, view.iterations.length + 1), reason: str(d.reason, e.label) });
+    case "iteration.started": {
+      const n = num(d.iteration, view.iterations.length + 1);
+      addOnce(view.iterations, { n, reason: str(d.reason, e.label) }, (i) => i.n === n);
       break;
+    }
     case "code.delta": {
       const it = num(d.iteration, currentIteration(view));
       if (!view.files[it]) {
@@ -205,9 +218,11 @@ function apply(view: RunView, e: RunEvent): void {
       };
       break;
     }
-    case "lesson.learned":
-      view.lessons.push(str(d.lesson, e.label));
+    case "lesson.learned": {
+      const lesson = str(d.lesson, e.label);
+      addOnce(view.lessons, lesson, (l) => l === lesson);
       break;
+    }
     case "run.completed":
       view.status = "completed";
       view.endedAt = t;

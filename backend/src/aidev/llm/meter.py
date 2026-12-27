@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Protocol
+from uuid import UUID
 
 from pydantic import BaseModel
 from sqlalchemy import func, insert, select
@@ -47,6 +48,7 @@ class UsageRecord:
     usage: Usage
     cost_usd: float
     request_id: str | None = None
+    run_id: UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -59,6 +61,8 @@ class UsageLedger(Protocol):
     async def add(self, record: UsageRecord) -> None: ...
 
     async def spend_since(self, service: Service, since: datetime) -> Spend: ...
+
+    async def run_cost(self, run_id: UUID) -> float: ...
 
 
 class PostgresLedger:
@@ -80,6 +84,7 @@ class PostgresLedger:
                     cost_usd=record.cost_usd,
                     estimated=u.estimated,
                     request_id=record.request_id,
+                    run_id=record.run_id,
                 )
             )
 
@@ -92,6 +97,12 @@ class PostgresLedger:
         async with self.engine.connect() as conn:
             cost, total = (await conn.execute(stmt)).one()
         return Spend(cost_usd=float(cost), tokens=int(total))
+
+    async def run_cost(self, run_id: UUID) -> float:
+        t = usage_ledger.c
+        stmt = select(func.coalesce(func.sum(t.cost_usd), 0)).where(t.run_id == run_id)
+        async with self.engine.connect() as conn:
+            return float((await conn.execute(stmt)).scalar_one())
 
 
 class SpendMeter:
@@ -198,7 +209,13 @@ class MeteredLLM:
         try:
             await self.meter.record(
                 UsageRecord(
-                    self.service, model, request.role, usage, cost_usd(model, usage), request_id
+                    self.service,
+                    model,
+                    request.role,
+                    usage,
+                    cost_usd(model, usage),
+                    request_id,
+                    request.run_id,
                 )
             )
         except Exception:

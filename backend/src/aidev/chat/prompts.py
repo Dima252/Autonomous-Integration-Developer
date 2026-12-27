@@ -53,6 +53,11 @@ RUN_REPLY = (
     "project, so for now the run is recorded and stops here."
 )
 
+RUN_QUEUED_REPLY = (
+    "Got it: that's an integration task{systems}. I've started run `{run}` for it, and you "
+    "can follow each step in the workspace."
+)
+
 EDIT_REPLY = (
     "That's a change to the integration in progress{systems}. Applying edits to a run "
     "arrives with the agent graph in Phase 4."

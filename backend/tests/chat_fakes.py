@@ -56,7 +56,7 @@ class MemoryChatStore:
             "conversation_id": conversation_id,
             "request": request,
             "systems": list(systems),
-            "status": RunStatus.QUEUED,
+            "status": RunStatus.CREATED,
         }
         return run_id
 

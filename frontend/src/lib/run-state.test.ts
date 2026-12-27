@@ -63,6 +63,17 @@ describe("foldRun mid-run", () => {
   });
 });
 
+describe("foldRun on a run that was interrupted and continued", () => {
+  it("shows repeated events once", () => {
+    const at = events.findIndex((e) => e.type === "iteration.started" && e.data.iteration === 2);
+    const once = foldRun(events);
+    const twice = foldRun([...events.slice(0, at + 1), ...events.slice(0, at + 1), ...events.slice(at + 1)]);
+    for (const key of ["iterations", "assumptions", "lessons", "files", "checks"] as const) {
+      expect(twice[key]).toEqual(once[key]);
+    }
+  });
+});
+
 describe("replay", () => {
   it("reveals events and messages by time", () => {
     expect(eventsAt(SAMPLE_RUN, -1)).toBe(0);
